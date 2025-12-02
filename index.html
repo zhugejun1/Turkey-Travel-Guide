@@ -174,9 +174,21 @@
 
   // 10. 载入 GeoJSON 数据
   // 如果你把 tr-cities.json 放在和 index.html 同一个目录，就用这个：
-  fetch('tr-cities.json')
-    // 如果想直接从 GitHub 远程读，可以改成：
-    // fetch('https://raw.githubusercontent.com/alpers/Turkey-Maps-GeoJSON/master/tr-cities.json')
+  fetch('https://raw.githubusercontent.com/alpers/Turkey-Maps-GeoJSON/master/tr-cities.json')
+  .then(resp => resp.json())
+  .then(data => {
+    geojson = L.geoJSON(data, {
+      style,
+      onEachFeature
+    }).addTo(map);
+
+    map.fitBounds(geojson.getBounds());
+  })
+  .catch(err => {
+    console.error('加载 GeoJSON 失败：', err);
+    alert('GeoJSON 加载失败，请检查网络或链接是否可用。');
+  });
+
     .then(resp => resp.json())
     .then(data => {
       geojson = L.geoJSON(data, {
