@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>土耳其互动地图</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Leaflet 地图库样式 -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-o9N1j7kP5V5N1QdPG/qfZc6fQrruWVSF0SYJQ9Cvi3s="
+    crossorigin=""
+  />
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+    #map {
+      width: 100%;
+      height: 100vh;
+    }
+    .info {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 6px 8px;
+      background: rgba(255,255,255,0.9);
+      box-shadow: 0 0 15px rgba(0,0,0,0.2);
+      border-radius: 4px;
+      font: 14px/16px Arial, Helvetica, sans-serif;
+      z-index: 1000;
+    }
+    .info h4 {
+      margin: 0 0 5px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Leaflet JS -->
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-o9N1j7kP5V5N1QdPG/qfZc6fQrruWVSF0SYJQ9Cvi3s="
+  crossorigin=""
+></script>
+
+<script>
+  // 1. 初始化地图，大概居中在土耳其
+  const map = L.map('map').setView([39, 35], 5.5);
+
+  // 2. 底图（OpenStreetMap）
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 10,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  // 3. 左上角信息框（显示当前鼠标所在区域名字）
+  const info = L.control();
+
+  info.onAdd = function () {
+    this._div = L.DomUtil.create('div', 'info');
+    this.update();
+    return this._div;
+  };
+
+  info.update = function (props) {
+    this._div.innerHTML =
+      '<h4>土耳其区域</h4>' +
+      (props
+        ? '<b>' + getProvinceName(props) + '</b>'
+        : '把鼠标移动到地图上的某个区域');
+  };
+
+  info.addTo(map);
+
+  // 4. 从属性里取名字（不同数据源字段名可能不一样）
+  function getProvinceName(props) {
+    // 你可以根据 tr-cities.json 的字段名改这里
+    return props.NAME_1 || props.name || props.sehir_adi || '未知区域';
+  }
+
+  // 5. 区块默认样式
+  function style(feature) {
+    return {
+      weight: 1,
+      opacity: 1,
+      color: '#ffffff',
+      fillOpacity: 0.6
+    };
+  }
+
+  // 6. 鼠标移入高亮
+  function highlightFeature(e) {
+    const layer = e.target;
+
+    layer.setStyle({
+      weight: 2,
+      color: '#000000',
+      fillOpacity: 0.8
+    });
+
+    if (!L.Browser.ie && !L.Browser.opera && !L.Browser.edge) {
+      layer.bringToFront();
+    }
+
+    info.update(layer.feature.properties);
+  }
+
+  // 7. 鼠标移出还原
+  function resetHighlight(e) {
+    geojson.resetStyle(e.target);
+    info.update();
+  }
+
+  // 8. 点击后跳转逻辑
+  //   这里把“省份名”映射到你攻略页面的文件名
+  const provinceLinks = {
+    // 下面是示例，你之后按自己的页面改：
+    // key 用的是去掉土耳其语特殊字符后的英文名
+    'Istanbul': 'istanbul.html',
+    'Nevsehir': 'cappadocia.html',
+    'Antalya': 'antalya.html',
+    'Mugla': 'fethiye.html',
+    'Denizli': 'pamukkale.html'
+  };
+
+  // 把土耳其语字符变成普通拉丁字母，便于作为 key
+  function normalizeTurkish(str) {
+    return str
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/İ/g, 'I').replace(/ı/g, 'i')
+      .replace(/Ş/g, 'S').replace(/ş/g, 's')
+      .replace(/Ğ/g, 'G').replace(/ğ/g, 'g')
+      .replace(/Ü/g, 'U').replace(/ü/g, 'u')
+      .replace(/Ö/g, 'O').replace(/ö/g, 'o')
+      .replace(/Ç/g, 'C').replace(/ç/g, 'c');
+  }
+
+  function onFeatureClick(e) {
+    const props = e.target.feature.properties;
+    const rawName = getProvinceName(props);
+    const key = normalizeTurkish(rawName);
+    const url = provinceLinks[key];
+
+    if (url) {
+      // 跳转到你写好的攻略页面
+      window.location.href = url;
+    } else {
+      // 没配链接先弹个提示，方便调试
+      alert('你点击了：' + rawName + '\n可以在 provinceLinks 里为它配置跳转链接。');
+    }
+  }
+
+  // 9. 给每个区块绑定事件 & 悬停提示
+  function onEachFeature(feature, layer) {
+    layer.on({
+      mouseover: highlightFeature,
+      mouseout: resetHighlight,
+      click: onFeatureClick
+    });
+
+    const name = getProvinceName(feature.properties);
+    // 鼠标悬停的小气泡
+    layer.bindTooltip(name, { sticky: true });
+  }
+
+  let geojson;
+
+  // 10. 载入 GeoJSON 数据
+  // 如果你把 tr-cities.json 放在和 index.html 同一个目录，就用这个：
+  fetch('tr-cities.json')
+    // 如果想直接从 GitHub 远程读，可以改成：
+    // fetch('https://raw.githubusercontent.com/alpers/Turkey-Maps-GeoJSON/master/tr-cities.json')
+    .then(resp => resp.json())
+    .then(data => {
+      geojson = L.geoJSON(data, {
+        style,
+        onEachFeature
+      }).addTo(map);
+
+      // 自动缩放到数据范围
+      map.fitBounds(geojson.getBounds());
+    })
+    .catch(err => {
+      console.error('加载 GeoJSON 失败：', err);
+      alert('GeoJSON 加载失败，请检查 tr-cities.json 路径和文件名。');
+    });
+</script>
+</body>
+</html>
